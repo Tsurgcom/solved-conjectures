@@ -5,7 +5,9 @@ random lean proofs
 
 - `SolvedConjectures/<ConjectureName>/proof.lean`: the Lean proof, one directory per conjecture.
   The directory name must be a valid Lean module name (letters, digits, `_` — no hyphens), so the
-  proof lives at module `SolvedConjectures.<ConjectureName>.proof`.
+  proof lives at module `SolvedConjectures.<ConjectureName>.proof`. Start the file with a bare
+  `module` header line (required since Lean 4.36 when importing Mathlib, or CI fails on a
+  warning).
 - `SolvedConjectures/<ConjectureName>/README.md`: a human-readable description in the format below.
 - `SolvedConjectures.lean`: the library root. Import every proof module here
   (`import SolvedConjectures.<ConjectureName>.proof`), or CI won't check it.
