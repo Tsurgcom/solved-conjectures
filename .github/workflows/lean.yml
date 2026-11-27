@@ -1,0 +1,59 @@
+name: Lean
+
+# Runs on the self-hosted "helium" runner.
+#
+# Security: this repository is public, so the workflow deliberately does NOT
+# use the `pull_request` trigger. That trigger would run code from fork PRs on
+# the self-hosted machine. Instead it runs on every push to a branch of this
+# repository; a PR opened from such a branch shows the result as a check on
+# its head commit.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and check proofs
+    runs-on: [self-hosted, helium]
+    timeout-minutes: 120
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install elan (first run only)
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ] && ! command -v elan >/dev/null 2>&1; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Show toolchain
+        run: |
+          elan --version
+          lean --version
+          lake --version
+
+      - name: Fetch Mathlib build cache
+        run: lake exe cache get
+
+      - name: Reject forbidden constructs
+        # `sorry` is caught by `--wfail` below. These are rejected here because
+        # they would let a "proof" through without full kernel checking.
+        run: |
+          set -u
+          pattern='^[[:space:]]*(private[[:space:]]+|protected[[:space:]]+)?axiom[[:space:]]|native_decide|@\[(implemented_by|extern)'
+          if grep -rnE "$pattern" --include='*.lean' --exclude-dir=.lake .; then
+            echo "::error::Found a forbidden construct (custom axiom, native_decide, implemented_by or extern)."
+            exit 1
+          fi
+
+      - name: Build (warnings are errors, so `sorry` fails)
+        run: lake build --wfail
